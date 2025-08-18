@@ -5,7 +5,7 @@ import os
 from uuid import uuid4
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'dev-secret-change-me')
+#app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'dev-secret-change-me')
 
 # Global variables for model
 model = None
@@ -60,14 +60,14 @@ def load_model():
     
     # Try multiple possible model paths (prioritizing faster Q2_K model)
     possible_paths = [
-        "./llama-2-7b-chat-fast.gguf",  # Faster Q2_K model symlink
-        "./models/llama-2-7b-chat.Q2_K.gguf",  # Direct path to Q2_K model
-        "/home/user/models/llama-2-7b-chat.Q2_K.gguf",  # User's Q2_K model path
-        "./llama-2-7b-chat.gguf",  # Original Q4_K_M model symlink
-        "./models/llama-2-7b-chat.Q4_K_M.gguf",  # Direct path to Q4_K_M model
-        "/home/user/models/llama-2-7b-chat.Q4_K_M.gguf",  # User's Q4_K_M model path
-        os.path.expanduser("~/models/llama-2-7b-chat.Q2_K.gguf"),  # Expanded Q2_K path
-        os.path.expanduser("~/models/llama-2-7b-chat.Q4_K_M.gguf"),  # Expanded Q4_K_M path
+        "./llama-2-7b.Q4_K_M.gguf",  # Faster Q2_K model symlink
+        "./models/llama-2-7b.Q4_K_M.gguf",  # Direct path to Q2_K model
+        "/home/user/models/llama-2-7b.Q4_K_M.gguf",  # User's Q2_K model path
+        "./llama-2-7b.Q4_K_M.gguf",  # Original Q4_K_M model symlink
+        "./models/llama-2-7b.Q4_K_M.gguf",  # Direct path to Q4_K_M model
+        "/home/user/models/llama-2-7b.Q4_K_M.gguf",  # User's Q4_K_M model path
+        os.path.expanduser("~/models/llama-2-7b.Q4_K_M.gguf"),  # Expanded Q2_K path
+        os.path.expanduser("~/models/llama-2-7b.Q4_K_M.gguf"),  # Expanded Q4_K_M path
     ]
     
     for model_path in possible_paths:
@@ -94,8 +94,8 @@ def load_model():
         from huggingface_hub import hf_hub_download
         
         model_path = hf_hub_download(
-            repo_id="TheBloke/Llama-2-7B-Chat-GGUF",
-            filename="llama-2-7b-chat.Q2_K.gguf",  # Faster Q2_K model
+            repo_id="TheBloke/Llama-2-7B-GGUF",
+            filename="llama-2-7b.Q4_K_M.gguf",  # Faster Q2_K model
             local_dir="./models"
         )
         
