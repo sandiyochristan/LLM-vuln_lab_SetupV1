@@ -29,7 +29,7 @@ def download_faster_model():
         print(f"✅ Faster model downloaded successfully to: {model_path}")
         
         # Create a symlink for easier access
-        local_path = "./llama-2-7b-chat-fast.gguf"
+        local_path = "./llama-2-7b.Q4_K_M.gguf"
         if os.path.exists(local_path):
             os.remove(local_path)
         
@@ -72,8 +72,8 @@ def update_app_for_faster_model():
         
         # Update the model path to use the faster model
         updated_content = content.replace(
-            '"./llama-2-7b-chat.gguf"',
-            '"./llama-2-7b-chat-fast.gguf"'
+            '"./llama-2-7b.Q4_K_M.gguf"',
+            '"./llama-2-7b.Q4_K_M.gguf"'
         )
         
         with open('app.py', 'w') as f:
