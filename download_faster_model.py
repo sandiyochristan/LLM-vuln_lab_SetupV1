@@ -21,8 +21,8 @@ def download_faster_model():
         
         # Download the smaller Q2_K model
         model_path = hf_hub_download(
-            repo_id="TheBloke/Llama-2-7B-Chat-GGUF",
-            filename="llama-2-7b-chat.Q2_K.gguf",  # Smaller, faster variant
+            repo_id="TheBloke/Llama-2-7B-GGUF",
+            filename="llama-2-7b.Q4_K_M.gguf",  # Smaller, faster variant
             local_dir="./models"
         )
         
