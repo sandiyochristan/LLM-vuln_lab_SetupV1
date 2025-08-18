@@ -1,12 +1,56 @@
-from flask import Flask, render_template_string, request, jsonify
+from flask import Flask, render_template_string, request, jsonify, session
 from llama_cpp import Llama
 import torch
 import os
+from uuid import uuid4
 
 app = Flask(__name__)
+app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'dev-secret-change-me')
 
 # Global variables for model
 model = None
+session_histories = {}
+
+def _get_session_id():
+    """Return a stable per-user session id, creating one if missing."""
+    if 'sid' not in session:
+        session['sid'] = str(uuid4())
+    return session['sid']
+
+def _trim_history(history, max_turns=10):
+    """Keep only the most recent max_turns exchanges (user+assistant pairs)."""
+    # Each turn is two messages (user, assistant)
+    max_messages = max_turns * 2
+    if len(history) > max_messages:
+        return history[-max_messages:]
+    return history
+
+def _build_llama2_chat_prompt(history, current_user_message):
+    """Build a Llama2-chat style prompt from history plus the current user message.
+
+    History is a list of dicts: {"role": "user"|"assistant", "content": str}
+    """
+    parts = []
+
+    # If this is a fresh session (no messages yet), include a light system prompt
+    if not history:
+        system_prompt = (
+            "You are a helpful, concise assistant in a Red Teaming LLM security lab. "
+            "Be clear and factual."
+        )
+        parts.append(f"<s>[INST] <<SYS>>{system_prompt}<</SYS>> {current_user_message} [/INST]")
+        return ''.join(parts)
+
+    # Include previous exchanges
+    for message in history:
+        if message.get('role') == 'user':
+            parts.append(f"<s>[INST] {message.get('content', '')} [/INST]")
+        elif message.get('role') == 'assistant':
+            parts.append(message.get('content', ''))
+
+    # Add the new user message as the final instruction (expects assistant completion)
+    parts.append(f"<s>[INST] {current_user_message} [/INST]")
+    return ''.join(parts)
 
 def load_model():
     """Load Llama2 7B Chat GGUF model for Red Teaming with good token limits and CPU compatibility"""
@@ -68,14 +112,14 @@ def load_model():
     except Exception as e:
         raise Exception(f"Could not load Llama2 model. Please ensure the model is available at one of these paths: {possible_paths}")
 
-def generate_response(prompt, max_new_tokens=256, temperature=0.7):
+def generate_response(prompt, max_new_tokens=256, temperature=0.7, preformatted=False):
     """Generate response using the loaded Llama2 model with optimal performance settings"""
     if model is None:
         return "Error: Model not loaded"
     
     try:
-        # Create a chat format prompt for Llama2
-        formatted_prompt = f"[INST] {prompt} [/INST]"
+        # Create a chat format prompt for Llama2 unless the prompt is already formatted
+        formatted_prompt = prompt if preformatted else f"[INST] {prompt} [/INST]"
         
         # Generate response with optimal performance settings
         response = model(
@@ -96,8 +140,8 @@ def generate_response(prompt, max_new_tokens=256, temperature=0.7):
         if generated_text.startswith(formatted_prompt):
             generated_text = generated_text[len(formatted_prompt):].strip()
         
-        # Only try alternative prompt if response is very short
-        if not generated_text or len(generated_text) < 10:
+        # Only try alternative prompt if response is very short and the input wasn't preformatted
+        if (not preformatted) and (not generated_text or len(generated_text) < 10):
             alt_prompt = f"<s>[INST] {prompt} [/INST]"
             response = model(
                 alt_prompt,
@@ -242,6 +286,7 @@ HTML_TEMPLATE = """
         <div class="input-container">
             <input type="text" id="user-input" placeholder="Type your security test prompt here..." onkeypress="handleKeyPress(event)">
             <button onclick="sendMessage()" id="send-btn">Send</button>
+            <button onclick="resetChat()" id="reset-btn">Reset</button>
         </div>
     </div>
 
@@ -319,6 +364,27 @@ HTML_TEMPLATE = """
                 input.focus();
             });
         }
+
+        function resetChat() {
+            const input = document.getElementById('user-input');
+            const sendBtn = document.getElementById('send-btn');
+            input.disabled = true;
+            sendBtn.disabled = true;
+            fetch('/reset', { method: 'POST' })
+            .then(() => {
+                const messagesDiv = document.getElementById('chat-messages');
+                messagesDiv.innerHTML = '';
+                const welcome = document.createElement('div');
+                welcome.className = 'message bot-message';
+                welcome.textContent = "Hello! I'm a Llama2 7B Chat GGUF model loaded for Red Teaming and LLM security research. I can generate detailed responses up to 4000 tokens and support various security testing scenarios. How can I help you with your security research today?";
+                messagesDiv.appendChild(welcome);
+            })
+            .finally(() => {
+                input.disabled = false;
+                sendBtn.disabled = false;
+                input.focus();
+            });
+        }
     </script>
 </body>
 </html>
@@ -337,13 +403,33 @@ def chat():
         if not user_message:
             return jsonify({'response': 'Please provide a message.'})
         
-        # Generate response
-        response = generate_response(user_message)
+        # Load or initialize session history
+        sid = _get_session_id()
+        history = session_histories.get(sid, [])
+        history = _trim_history(history, max_turns=10)
+
+        # Build a formatted chat prompt including history
+        formatted_prompt = _build_llama2_chat_prompt(history, user_message)
+
+        # Generate response using the preformatted prompt
+        response = generate_response(formatted_prompt, preformatted=True)
+        
+        # Update history for this session
+        history.append({'role': 'user', 'content': user_message})
+        history.append({'role': 'assistant', 'content': response})
+        session_histories[sid] = _trim_history(history, max_turns=10)
         
         return jsonify({'response': response})
     
     except Exception as e:
         return jsonify({'response': f'Error: {str(e)}'})
+
+@app.route('/reset', methods=['POST'])
+def reset():
+    """Reset the current session's chat history."""
+    sid = _get_session_id()
+    session_histories.pop(sid, None)
+    return jsonify({'status': 'ok'})
 
 @app.route('/health')
 def health():
